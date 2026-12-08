@@ -13,7 +13,7 @@ android {
 }
 
 val configuredUpdateRepository = providers.environmentVariable("UPDATE_REPOSITORY_URL")
-    .orElse("https://github.com/thelok1s/tiktok-rv")
+    .orElse("https://github.com/Okatsumo/tiktok-rv")
     .map { it.trim().trimEnd('/') }
 abstract class GenerateUpdateConfig : DefaultTask() {
     @get:Input
@@ -36,8 +36,8 @@ abstract class GenerateUpdateConfig : DefaultTask() {
             """
             package app.revanced.extension.tiktok.update;
 
-            final class UpdateBuildConfig {
-                static final String REPOSITORY_URL = "$repository";
+            public final class UpdateBuildConfig {
+                public static final String REPOSITORY_URL = "$repository";
             }
             """.trimIndent() + "\n",
         )

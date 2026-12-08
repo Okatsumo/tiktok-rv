@@ -5,6 +5,7 @@ import android.preference.Preference;
 import android.view.View;
 
 import app.revanced.extension.tiktok.Utils;
+import app.revanced.extension.tiktok.update.UpdateBuildConfig;
 
 /**
  * About entry for the tiktok-rv settings menu. Shows the current versions and opens the
@@ -22,8 +23,6 @@ public class ReVancedTikTokAboutPreference extends Preference {
      */
     public static final String TIKTOK_RV_VERSION = "v2026.06.16";
 
-    private static final String REPO_URL = "https://github.com/thelok1s/tiktok-rv";
-
     public ReVancedTikTokAboutPreference(Context context) {
         super(context);
 
@@ -37,7 +36,7 @@ public class ReVancedTikTokAboutPreference extends Preference {
 
     @Override
     protected void onClick() {
-        app.revanced.extension.shared.Utils.openLink(REPO_URL);
+        app.revanced.extension.shared.Utils.openLink(UpdateBuildConfig.REPOSITORY_URL);
     }
 
     @Override

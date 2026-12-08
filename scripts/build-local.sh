@@ -20,7 +20,7 @@ APKSIGNER="$(ls "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
 PATCHES=("$@")
 if [ ${#PATCHES[@]} -eq 0 ]; then
   PATCHES=(
-    -e "Settings"
+    -e "Settings" -e "TikTok updater"
     -e "Feed filter" -e "Downloads" -e "SIM spoof"
     -e "Remember clear display" -e "Show seekbar"
     -e "Playback speed" -e "Disable login requirement"

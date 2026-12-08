@@ -6,6 +6,7 @@ import android.preference.PreferenceScreen;
 import app.revanced.extension.shared.settings.BaseSettings;
 import app.revanced.extension.tiktok.settings.preference.ReVancedTikTokAboutPreference;
 import app.revanced.extension.tiktok.settings.preference.TogglePreference;
+import app.revanced.extension.tiktok.update.UpdatePreference;
 
 @SuppressWarnings("deprecation")
 public class ExtensionPreferenceCategory extends ConditionalPreferenceCategory {
@@ -22,6 +23,9 @@ public class ExtensionPreferenceCategory extends ConditionalPreferenceCategory {
     @Override
     public void addPreferences(Context context) {
         addPreference(new ReVancedTikTokAboutPreference(context));
+        if (UpdatePreference.isAvailable(context)) {
+            addPreference(new UpdatePreference(context));
+        }
 
         addPreference(new TogglePreference(context,
                 "Sanitize sharing links",

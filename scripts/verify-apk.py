@@ -25,8 +25,9 @@ def badging(aapt, apk):
 
 def verify(args):
     log = args.patch_log.read_text(encoding="utf-8", errors="replace")
-    if not re.search(r'(?m)\bINFO: "Settings" succeeded\s*$', log):
-        raise ValueError("ReVanced CLI did not report that the required Settings patch succeeded")
+    for patch in ("Settings", "TikTok updater"):
+        if not re.search(rf'(?m)\bINFO: "{patch}" succeeded\s*$', log):
+            raise ValueError(f"ReVanced CLI did not report that the required {patch} patch succeeded")
 
     stock, _ = badging(args.aapt, args.base)
     apk, output = badging(args.aapt, args.apk)
@@ -43,6 +44,14 @@ def verify(args):
     abis = re.findall(r"'([^']+)'", native_code[1]) if native_code else []
     if not min_sdk or version_code <= 0 or "arm64-v8a" not in abis:
         raise ValueError("Candidate must have a valid SDK and versionCode and contain arm64-v8a")
+
+    if "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" not in output:
+        raise ValueError("Patched APK lacks permission to request an update installation")
+    manifest = subprocess.check_output(
+        [args.aapt, "dump", "xmltree", args.apk, "AndroidManifest.xml"], text=True, encoding="utf-8"
+    )
+    if '"app.revanced.extension.tiktok.update.UpdateInstaller"' not in manifest:
+        raise ValueError("Patched APK lacks the update installer status receiver")
 
     signature = subprocess.check_output(
         [args.apksigner, "verify", "--print-certs", args.apk], text=True

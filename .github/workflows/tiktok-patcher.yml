@@ -348,6 +348,7 @@ jobs:
 
       - name: Build ReVanced Patches
         env:
+          UPDATE_REPOSITORY_URL: ${{ vars.UPDATE_REPOSITORY_URL || format('{0}/{1}', github.server_url, github.repository) }}
           ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
           ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -410,6 +411,7 @@ jobs:
               --purge \
               --exclusive \
               -e "Settings" \
+              -e "TikTok updater" \
               -e "Feed filter" \
               -e "Downloads" \
               -e "SIM spoof" \
@@ -419,11 +421,11 @@ jobs:
               -e "Disable login requirement" 2>&1 | tee "$PATCH_LOG"
 
             # revanced-cli still writes an APK when individual patches fail. Never ship a build
-            # without the settings menu or the extension hooks (unnamed dependency patches);
+            # without the settings menu, updater, or unnamed bytecode dependencies;
             # other failures are reported in the release notes.
             grep -oE 'SEVERE: "[^"]+" failed' "$PATCH_LOG" \
               | sed -E 's/^SEVERE: "(.*)" failed$/\1/' | sort -u > "failed-patches-${VARIANT}.txt" || true
-            if grep -qxE 'Settings|BytecodePatch@.*' "failed-patches-${VARIANT}.txt"; then
+            if grep -qxE 'Settings|TikTok updater|BytecodePatch@.*' "failed-patches-${VARIANT}.txt"; then
               echo "::error::Required patches failed for $VARIANT: $(tr '\n' ' ' < "failed-patches-${VARIANT}.txt")"
               exit 1
             fi

@@ -2,15 +2,16 @@ package app.revanced.extension.tiktok.update;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Application;
 import android.app.ProgressDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.Preference;
@@ -22,21 +23,19 @@ import android.widget.Toast;
 import app.revanced.extension.tiktok.Utils;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.text.NumberFormat;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @SuppressWarnings("deprecation")
 public final class UpdatePreference extends Preference {
     private static final String TAG = "TikTokRvUpdater";
-    private static final String LAST_CHECK = "last_check";
-    private static final long CHECK_INTERVAL = TimeUnit.DAYS.toMillis(1);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
-    private static final AtomicBoolean AUTO_CHECKING = new AtomicBoolean();
+    private static final StartupPrompt STARTUP_PROMPT = new StartupPrompt();
 
     public UpdatePreference(Context context) {
         super(context);
@@ -58,33 +57,24 @@ public final class UpdatePreference extends Preference {
         }
     }
 
-    // Called from the host MainActivity hook. All network access stays off the main thread.
+    // Called on the main thread from the host MainActivity hook.
     public static void onAppLaunch(Context context) {
-        Context app = context.getApplicationContext();
-        if (app == null || !AUTO_CHECKING.compareAndSet(false, true)) return;
-
-        WORKER.execute(() -> {
-            try {
-                long elapsed = System.currentTimeMillis() - updatePreferences(app).getLong(LAST_CHECK, 0);
-                if (elapsed >= 0 && elapsed < CHECK_INTERVAL) return;
-                UpdateRelease release = check(app);
-                if (release != null) {
-                    MAIN.post(() -> toast(app, "TikTok update available. Open ReVanced settings to install it."));
+        if (!(context instanceof Activity)) return;
+        Activity activity = (Activity) context;
+        if (STARTUP_PROMPT.attach(activity)) {
+            Context app = activity.getApplication();
+            WORKER.execute(() -> {
+                try {
+                    UpdateRelease release = check(app);
+                    if (release != null) MAIN.post(() -> STARTUP_PROMPT.offer(release));
+                } catch (Exception error) {
+                    Log.w(TAG, "Automatic update check failed", error);
                 }
-            } catch (Exception error) {
-                Log.w(TAG, "Automatic update check failed", error);
-            } finally {
-                AUTO_CHECKING.set(false);
-            }
-        });
-    }
-
-    private static SharedPreferences updatePreferences(Context context) {
-        return context.getSharedPreferences("tiktok_rv_updates", Context.MODE_PRIVATE);
+            });
+        }
     }
 
     private static UpdateRelease check(Context context) throws Exception {
-        updatePreferences(context).edit().putLong(LAST_CHECK, System.currentTimeMillis()).apply();
         PackageInfo installed = UpdateInstaller.installedInfo(context);
         return UpdateRelease.find(context.getPackageName(), UpdateInstaller.version(installed),
                 UpdateInstaller.signer(installed), Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS);
@@ -112,23 +102,23 @@ public final class UpdatePreference extends Preference {
             MAIN.post(() -> {
                 setEnabled(true);
                 setSummary(summary);
-                if (candidate != null && isOpen(activity)) offerInstall(activity, candidate);
+                if (candidate != null && isOpen(activity)) offerInstall(activity, candidate, this);
             });
         });
     }
 
-    private void offerInstall(Activity activity, UpdateRelease release) {
+    private static void offerInstall(Activity activity, UpdateRelease release, UpdatePreference preference) {
         String size = NumberFormat.getIntegerInstance().format(
                 Math.max(1, (release.size + 1_048_575) / 1_048_576));
         new AlertDialog.Builder(activity)
                 .setTitle("Update to TikTok " + release.versionName)
                 .setMessage("Download " + size + " MiB from GitHub?")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Download and install", (dialog, which) -> startDownload(activity, release))
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Download and install", (dialog, which) -> startDownload(activity, release, preference))
                 .show();
     }
 
-    private void startDownload(Activity activity, UpdateRelease release) {
+    private static void startDownload(Activity activity, UpdateRelease release, UpdatePreference preference) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
             Intent permission = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName()));
@@ -153,7 +143,7 @@ public final class UpdatePreference extends Preference {
         progress.setButton(ProgressDialog.BUTTON_NEGATIVE, activity.getString(android.R.string.cancel),
                 (dialog, which) -> cancelled.set(true));
         progress.show();
-        setEnabled(false);
+        if (preference != null) preference.setEnabled(false);
 
         Context app = activity.getApplicationContext();
         WORKER.execute(() -> {
@@ -181,12 +171,70 @@ public final class UpdatePreference extends Preference {
                 if (apk != null && !apk.delete()) Log.w(TAG, "Could not remove temporary update APK");
                 String message = failure;
                 MAIN.post(() -> {
-                    setEnabled(true);
                     if (isOpen(activity)) progress.dismiss();
-                    if (message != null) setSummary(message);
+                    if (preference != null) {
+                        preference.setEnabled(true);
+                        if (message != null) preference.setSummary(message);
+                    } else if (message != null && isOpen(activity)) {
+                        toast(activity, message);
+                    }
                 });
             }
         });
+    }
+
+    private static final class StartupPrompt implements Application.ActivityLifecycleCallbacks {
+        private WeakReference<Activity> host = new WeakReference<>(null);
+        private boolean registered;
+        private boolean resumed;
+        private UpdateRelease pending;
+
+        boolean attach(Activity activity) {
+            host = new WeakReference<>(activity);
+            resumed = false;
+            if (registered) return false;
+            activity.getApplication().registerActivityLifecycleCallbacks(this);
+            registered = true;
+            return true;
+        }
+
+        void offer(UpdateRelease release) {
+            pending = release;
+            showIfResumed();
+        }
+
+        private void showIfResumed() {
+            Activity activity = host.get();
+            if (!resumed || pending == null || activity == null || !isOpen(activity)) return;
+            UpdateRelease release = pending;
+            pending = null;
+            offerInstall(activity, release, null);
+        }
+
+        @Override
+        public void onActivityResumed(Activity activity) {
+            if (activity != host.get()) return;
+            resumed = true;
+            showIfResumed();
+        }
+
+        @Override
+        public void onActivityPaused(Activity activity) {
+            if (activity == host.get()) resumed = false;
+        }
+
+        @Override
+        public void onActivityDestroyed(Activity activity) {
+            if (activity == host.get()) {
+                host.clear();
+                resumed = false;
+            }
+        }
+
+        @Override public void onActivityCreated(Activity activity, Bundle state) {}
+        @Override public void onActivityStarted(Activity activity) {}
+        @Override public void onActivityStopped(Activity activity) {}
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
     }
 
     private static boolean isOpen(Activity activity) {

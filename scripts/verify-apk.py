@@ -56,7 +56,12 @@ def verify(args):
     signature = subprocess.check_output(
         [args.apksigner, "verify", "--print-certs", args.apk], text=True
     )
-    certs = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", signature)
+    # Build Tools 37 prefixes the signer with its APK signature-scheme version.
+    certs = re.findall(
+        r"(?m)^(?:Signer #\d+|V\d+(?:\.\d+)? Signer(?: #\d+)?:)"
+        r"[ \t]+certificate SHA-256 digest:[ \t]+([a-fA-F0-9]{64})[ \t]*$",
+        signature,
+    )
     if len(certs) != 1:
         raise ValueError("Expected exactly one verified APK signing certificate")
 

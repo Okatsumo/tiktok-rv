@@ -1,4 +1,4 @@
-import com.android.build.api.variant.LibraryAndroidComponentsExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 
 dependencies {
     compileOnly(project(":extensions:shared:library"))
@@ -44,7 +44,7 @@ abstract class GenerateUpdateConfig : DefaultTask() {
     }
 }
 
-extensions.configure<LibraryAndroidComponentsExtension> {
+extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
         val task = tasks.register<GenerateUpdateConfig>(
             "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}UpdateConfig",

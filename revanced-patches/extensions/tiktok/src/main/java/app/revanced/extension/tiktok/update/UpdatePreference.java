@@ -2,7 +2,6 @@ package app.revanced.extension.tiktok.update;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Application;
 import android.app.ProgressDialog;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,13 +10,13 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.Preference;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.Toast;
 
 import app.revanced.extension.tiktok.Utils;
@@ -102,7 +101,10 @@ public final class UpdatePreference extends Preference {
             MAIN.post(() -> {
                 setEnabled(true);
                 setSummary(summary);
-                if (candidate != null && isOpen(activity)) offerInstall(activity, candidate, this);
+                if (candidate != null && isOpen(activity)) {
+                    STARTUP_PROMPT.clearPending();
+                    offerInstall(activity, candidate, this);
+                }
             });
         });
     }
@@ -183,58 +185,68 @@ public final class UpdatePreference extends Preference {
         });
     }
 
-    private static final class StartupPrompt implements Application.ActivityLifecycleCallbacks {
+    private static final class StartupPrompt {
         private WeakReference<Activity> host = new WeakReference<>(null);
-        private boolean registered;
-        private boolean resumed;
+        private WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
+        private final ViewTreeObserver.OnWindowFocusChangeListener focusListener = focused -> {
+            if (focused) showIfFocused();
+        };
+        private boolean started;
         private UpdateRelease pending;
 
         boolean attach(Activity activity) {
+            stopWaitingForFocus();
             host = new WeakReference<>(activity);
-            resumed = false;
-            if (registered) return false;
-            activity.getApplication().registerActivityLifecycleCallbacks(this);
-            registered = true;
+            if (started) {
+                // The hook runs before onCreate finishes. Wait until Android has attached the window.
+                if (pending != null) MAIN.post(this::showIfFocused);
+                return false;
+            }
+            started = true;
             return true;
         }
 
         void offer(UpdateRelease release) {
             pending = release;
-            showIfResumed();
+            showIfFocused();
         }
 
-        private void showIfResumed() {
+        void clearPending() {
+            pending = null;
+            stopWaitingForFocus();
+        }
+
+        private void showIfFocused() {
             Activity activity = host.get();
-            if (!resumed || pending == null || activity == null || !isOpen(activity)) return;
+            if (pending == null || activity == null || !isOpen(activity)) {
+                stopWaitingForFocus();
+                return;
+            }
+
+            View decor = activity.getWindow().getDecorView();
+            if (!decor.hasWindowFocus()) {
+                ViewTreeObserver current = decor.getViewTreeObserver();
+                if (current != observer.get()) {
+                    stopWaitingForFocus();
+                    current.addOnWindowFocusChangeListener(focusListener);
+                    observer = new WeakReference<>(current);
+                }
+                return;
+            }
+
+            stopWaitingForFocus();
             UpdateRelease release = pending;
             pending = null;
             offerInstall(activity, release, null);
         }
 
-        @Override
-        public void onActivityResumed(Activity activity) {
-            if (activity != host.get()) return;
-            resumed = true;
-            showIfResumed();
-        }
-
-        @Override
-        public void onActivityPaused(Activity activity) {
-            if (activity == host.get()) resumed = false;
-        }
-
-        @Override
-        public void onActivityDestroyed(Activity activity) {
-            if (activity == host.get()) {
-                host.clear();
-                resumed = false;
+        private void stopWaitingForFocus() {
+            ViewTreeObserver current = observer.get();
+            if (current != null && current.isAlive()) {
+                current.removeOnWindowFocusChangeListener(focusListener);
             }
+            observer.clear();
         }
-
-        @Override public void onActivityCreated(Activity activity, Bundle state) {}
-        @Override public void onActivityStarted(Activity activity) {}
-        @Override public void onActivityStopped(Activity activity) {}
-        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
     }
 
     private static boolean isOpen(Activity activity) {

@@ -436,6 +436,12 @@ jobs:
 
           build_variant "$BUILD_VARIANT"
 
+      - name: Add updater entries to binary manifest
+        shell: bash
+        run: |
+          java -cp APKEditor.jar scripts/AddUpdaterManifest.java \
+            "unsigned-merged-$BUILD_VARIANT.apk" "manifest-patched-$BUILD_VARIANT.apk"
+
       - name: Select Android build tools
         id: android_tools
         shell: bash
@@ -458,7 +464,7 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
           "$BUILD_TOOLS/apksigner" sign --ks "$keystore" \
             --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-            --out "tiktok-rv-$BUILD_VARIANT.apk" "unsigned-merged-$BUILD_VARIANT.apk"
+            --out "tiktok-rv-$BUILD_VARIANT.apk" "manifest-patched-$BUILD_VARIANT.apk"
 
       - name: Verify APK compatibility
         shell: bash

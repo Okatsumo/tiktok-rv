@@ -58,9 +58,21 @@ if [ -f "$ROOT/tools/APKEditor.jar" ]; then APKEDITOR="$ROOT/tools/APKEditor.jar
 java -jar "$APKEDITOR" m -i "$SPLITS_DIR" -o "$ROOT/.local-merged-raw.apk"
 
 echo "==> Patching merged APK"
+PATCH_LOG="$ROOT/.local-patch.log"
 java -jar revanced-cli.jar patch "$ROOT/.local-merged-raw.apk" \
   -p "$BUNDLE" -b -o "$ROOT/.local-merged.apk" --purge \
-  --exclusive "${PATCHES[@]}"
+  --exclusive "${PATCHES[@]}" 2>&1 | tee "$PATCH_LOG"
+
+APK_TO_SIGN="$ROOT/.local-merged.apk"
+if grep -Eq 'INFO: "TikTok updater" succeeded[[:space:]]*$' "$PATCH_LOG"; then
+  echo "==> Adding updater entries to binary manifest"
+  java -cp "$APKEDITOR" "$ROOT/scripts/AddUpdaterManifest.java" \
+    "$APK_TO_SIGN" "$ROOT/.local-manifest-patched.apk"
+  APK_TO_SIGN="$ROOT/.local-manifest-patched.apk"
+elif printf '%s\n' "${PATCHES[@]}" | grep -Fx 'TikTok updater' >/dev/null; then
+  echo "The requested TikTok updater patch did not succeed" >&2
+  exit 1
+fi
 
 if [ ! -f "$KS" ]; then
   echo "==> Generating local keystore"
@@ -72,6 +84,6 @@ fi
 
 echo "==> Signing -> $OUT"
 "$APKSIGNER" sign --ks "$KS" --ks-pass "pass:$KS_PASS" \
-  --ks-key-alias "$KS_ALIAS" --out "$OUT" "$ROOT/.local-merged.apk"
+  --ks-key-alias "$KS_ALIAS" --out "$OUT" "$APK_TO_SIGN"
 
 echo "==> Done: $OUT ($(du -h "$OUT" | cut -f1))"

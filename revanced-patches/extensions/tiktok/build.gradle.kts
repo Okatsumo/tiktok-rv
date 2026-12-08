@@ -1,3 +1,5 @@
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
+
 dependencies {
     compileOnly(project(":extensions:shared:library"))
     compileOnly(project(":extensions:tiktok:stub"))
@@ -10,21 +12,25 @@ android {
     }
 }
 
-val updateRepository = providers.environmentVariable("UPDATE_REPOSITORY_URL")
+val configuredUpdateRepository = providers.environmentVariable("UPDATE_REPOSITORY_URL")
     .orElse("https://github.com/thelok1s/tiktok-rv")
     .map { it.trim().trimEnd('/') }
-val updateConfigDirectory = layout.buildDirectory.dir("generated/update-config")
-val generateUpdateConfig by tasks.registering {
-    inputs.property("updateRepository", updateRepository)
-    outputs.dir(updateConfigDirectory)
-    doLast {
+abstract class GenerateUpdateConfig : DefaultTask() {
+    @get:Input
+    abstract val updateRepository: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
         val repository = updateRepository.get()
         require(repository.matches(Regex("https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+"))) {
             "UPDATE_REPOSITORY_URL must be an HTTPS GitHub repository URL (https://github.com/owner/repo)"
         }
-        val source = updateConfigDirectory.get().file(
+        val source = outputDirectory.file(
             "app/revanced/extension/tiktok/update/UpdateBuildConfig.java",
-        ).asFile
+        ).get().asFile
         source.parentFile.mkdirs()
         source.writeText(
             """
@@ -37,7 +43,16 @@ val generateUpdateConfig by tasks.registering {
         )
     }
 }
-android.sourceSets.getByName("main").java.srcDir(updateConfigDirectory)
-tasks.withType<JavaCompile>().configureEach {
-    dependsOn(generateUpdateConfig)
+
+extensions.configure<LibraryAndroidComponentsExtension> {
+    onVariants { variant ->
+        val task = tasks.register<GenerateUpdateConfig>(
+            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}UpdateConfig",
+        ) {
+            updateRepository.set(configuredUpdateRepository)
+        }
+        requireNotNull(variant.sources.java).addGeneratedSourceDirectory(
+            task, GenerateUpdateConfig::outputDirectory,
+        )
+    }
 }

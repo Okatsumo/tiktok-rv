@@ -12,7 +12,7 @@ android {
     }
 }
 
-val configuredUpdateRepository = providers.environmentVariable("UPDATE_REPOSITORY_URL")
+val configuredUpdateRepository = providers.environmentVariable("REPOSITORY_URL")
     .orElse("https://github.com/Okatsumo/tiktok-rv")
     .map { it.trim().trimEnd('/') }
 abstract class GenerateUpdateConfig : DefaultTask() {
@@ -26,7 +26,7 @@ abstract class GenerateUpdateConfig : DefaultTask() {
     fun generate() {
         val repository = updateRepository.get()
         require(repository.matches(Regex("https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+"))) {
-            "UPDATE_REPOSITORY_URL must be an HTTPS GitHub repository URL (https://github.com/owner/repo)"
+            "REPOSITORY_URL must be an HTTPS GitHub repository URL (https://github.com/owner/repo)"
         }
         val source = outputDirectory.file(
             "app/revanced/extension/tiktok/update/UpdateBuildConfig.java",

@@ -359,7 +359,7 @@ jobs:
 
       - name: Build ReVanced Patches
         env:
-          UPDATE_REPOSITORY_URL: ${{ vars.UPDATE_REPOSITORY_URL || format('{0}/{1}', github.server_url, github.repository) }}
+          REPOSITORY_URL: ${{ vars.REPOSITORY_URL || format('{0}/{1}', github.server_url, github.repository) }}
           ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
           ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
         run: |

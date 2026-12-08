@@ -18,13 +18,19 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON((github.event_name == 'schedule' || inputs.variant == 'both') && '["original","asia"]' || (inputs.variant == 'asia' && '["asia"]' || '["original"]')) }}
+    concurrency:
+      group: tiktok-release-${{ matrix.variant }}
+      cancel-in-progress: false
 
     permissions:
       contents: write # Needed to create a GitHub Release
-      id-token: write
 
     env:
-      BUILD_VARIANT: ${{ github.event.inputs.variant || 'original' }}
+      BUILD_VARIANT: ${{ matrix.variant }}
 
     steps:
       - name: Checkout repository
@@ -172,10 +178,6 @@ jobs:
           }
 
           prepare_gplaydl_auth || true
-
-          should_build() {
-            [ "$BUILD_VARIANT" = "$1" ] || [ "$BUILD_VARIANT" = "both" ]
-          }
 
           ensure_apkeep() {
             if [ ! -x apkeep ]; then
@@ -339,13 +341,10 @@ jobs:
             cp "$BASE_APK" "raw-base-${VARIANT}.apk"
           }
 
-          if should_build original; then
-            download_variant original com.zhiliaoapp.musically
-          fi
-
-          if should_build asia; then
-            download_variant asia com.ss.android.ugc.trill
-          fi
+          case "$BUILD_VARIANT" in
+            original) download_variant original com.zhiliaoapp.musically ;;
+            asia) download_variant asia com.ss.android.ugc.trill ;;
+          esac
 
       - name: Build ReVanced Patches
         env:
@@ -374,10 +373,6 @@ jobs:
           # no compiled patches, so picking it silently produces an unpatched APK.
           PATCH_BUNDLE=$(find revanced-patches/patches/build/libs -name "patches-*.rvp" ! -name "*sources*" | head -n 1)
           echo "Using patch bundle: $PATCH_BUNDLE"
-
-          should_build() {
-            [ "$BUILD_VARIANT" = "$1" ] || [ "$BUILD_VARIANT" = "both" ]
-          }
 
           build_variant() {
             VARIANT="$1"
@@ -437,76 +432,46 @@ jobs:
             fi
           }
 
-          if should_build original; then
-            build_variant original
-          fi
+          build_variant "$BUILD_VARIANT"
 
-          if should_build asia; then
-            build_variant asia
-          fi
-
-      - name: Sign Universal APKs
+      - name: Select Android build tools
+        id: android_tools
+        shell: bash
         run: |
-          echo "${{ secrets.KEYSTORE_B64 }}" | base64 --decode > new.keystore
+          build_tools=$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          test -x "$build_tools/aapt"
+          test -x "$build_tools/apksigner"
+          echo "path=$build_tools" >> "$GITHUB_OUTPUT"
 
-          APKSIGNER=$(ls $ANDROID_SDK_ROOT/build-tools/*/apksigner | tail -1)
+      - name: Sign Universal APK
+        shell: bash
+        env:
+          BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
+          "$BUILD_TOOLS/apksigner" sign --ks "$keystore" \
+            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --out "tiktok-rv-$BUILD_VARIANT.apk" "unsigned-merged-$BUILD_VARIANT.apk"
 
-          should_build() {
-            [ "$BUILD_VARIANT" = "$1" ] || [ "$BUILD_VARIANT" = "both" ]
-          }
+      - name: Verify APK compatibility
+        shell: bash
+        env:
+          BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+        run: |
+          tag="$BUILD_VARIANT-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          python scripts/verify-apk.py --variant "$BUILD_VARIANT" \
+            --base "raw-base-$BUILD_VARIANT.apk" --apk "tiktok-rv-$BUILD_VARIANT.apk" \
+            --patch-log "patch-$BUILD_VARIANT.log" --output update.json \
+            --aapt "$BUILD_TOOLS/aapt" --apksigner "$BUILD_TOOLS/apksigner" \
+            --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$tag" \
+            --run-number "$GITHUB_RUN_NUMBER"
 
-          sign_variant() {
-            VARIANT="$1"
-            $APKSIGNER sign --ks new.keystore \
-              --ks-pass pass:${{ secrets.KEYSTORE_PASSWORD }} \
-              --ks-key-alias ${{ secrets.KEY_ALIAS }} \
-              --out "tiktok-rv-${VARIANT}.apk" "unsigned-merged-${VARIANT}.apk"
-          }
-
-          if should_build original; then
-            sign_variant original
-          fi
-
-          if should_build asia; then
-            sign_variant asia
-          fi
-
-      - name: Create GitHub Release
+      - name: Publish release and update channel
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          AAPT=$(ls $ANDROID_SDK_ROOT/build-tools/*/aapt | tail -1)
-          ASSETS=()
-
-          {
-            echo "Automated build of tiktok-rv."
-            echo
-
-            if [ -f tiktok-rv-original.apk ]; then
-              ORIGINAL_VERSION=$($AAPT dump badging raw-base-original.apk | grep -oP "versionName='\K[^']+")
-              echo "- original: com.zhiliaoapp.musically v${ORIGINAL_VERSION}"
-              ASSETS+=(tiktok-rv-original.apk)
-            fi
-
-            if [ -f tiktok-rv-asia.apk ]; then
-              ASIA_VERSION=$($AAPT dump badging raw-base-asia.apk | grep -oP "versionName='\K[^']+")
-              echo "- asia: com.ss.android.ugc.trill v${ASIA_VERSION}"
-              ASSETS+=(tiktok-rv-asia.apk)
-            fi
-
-            for VARIANT in original asia; do
-              if [ -s "failed-patches-${VARIANT}.txt" ]; then
-                echo
-                echo "⚠️ Not applied to the ${VARIANT} build (this TikTok version changed the patched code):"
-                sed 's/^/- /' "failed-patches-${VARIANT}.txt"
-              fi
-            done
-          } > release-notes.md
-
-          TAG="v$(date +'%Y.%m.%d')"
-          # Delete existing release with same tag if it exists (idempotent re-runs)
-          gh release delete "$TAG" --yes 2>/dev/null || true
-          git push origin --delete "$TAG" 2>/dev/null || true
-          gh release create "$TAG" "${ASSETS[@]}" \
-            --title "tiktok-rv $TAG" \
-            --notes-file release-notes.md
+        run: bash scripts/publish-release.sh "$BUILD_VARIANT"

@@ -447,12 +447,6 @@ jobs:
 
           build_variant "$BUILD_VARIANT"
 
-      - name: Add updater entries to binary manifest
-        shell: bash
-        run: |
-          java -cp APKEditor.jar scripts/AddUpdaterManifest.java \
-            "unsigned-merged-$BUILD_VARIANT.apk" "manifest-patched-$BUILD_VARIANT.apk"
-
       - name: Select Android build tools
         id: android_tools
         shell: bash
@@ -461,6 +455,25 @@ jobs:
           test -x "$build_tools/aapt"
           test -x "$build_tools/apksigner"
           echo "path=$build_tools" >> "$GITHUB_OUTPUT"
+
+      - name: Assign release version code
+        id: release_version
+        shell: bash
+        env:
+          BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+        run: |
+          badging=$("$BUILD_TOOLS/aapt" dump badging "raw-base-$BUILD_VARIANT.apk")
+          stock_code=$(sed -n "s/^package:.* versionCode='\([0-9][0-9]*\)'.*/\1/p" <<< "$badging")
+          bash scripts/next-version-code.sh "$BUILD_VARIANT" "$stock_code" >> "$GITHUB_OUTPUT"
+
+      - name: Add updater entries to binary manifest
+        shell: bash
+        env:
+          RELEASE_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
+        run: |
+          java -cp APKEditor.jar scripts/AddUpdaterManifest.java \
+            "unsigned-merged-$BUILD_VARIANT.apk" "manifest-patched-$BUILD_VARIANT.apk" \
+            "$RELEASE_VERSION_CODE"
 
       - name: Sign Universal APK
         shell: bash
@@ -481,6 +494,7 @@ jobs:
         shell: bash
         env:
           BUILD_TOOLS: ${{ steps.android_tools.outputs.path }}
+          RELEASE_VERSION_CODE: ${{ steps.release_version.outputs.version_code }}
         run: |
           tag="$BUILD_VARIANT-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           python scripts/verify-apk.py --variant "$BUILD_VARIANT" \
@@ -488,7 +502,7 @@ jobs:
             --patch-log "patch-$BUILD_VARIANT.log" --output update.json \
             --aapt "$BUILD_TOOLS/aapt" --apksigner "$BUILD_TOOLS/apksigner" \
             --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$tag" \
-            --run-number "$GITHUB_RUN_NUMBER"
+            --run-number "$GITHUB_RUN_NUMBER" --version-code "$RELEASE_VERSION_CODE"
 
       - name: Publish release and update channel
         env:

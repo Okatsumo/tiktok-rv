@@ -20,9 +20,9 @@ if git ls-remote --exit-code --heads origin "$ref" >/dev/null; then
         exit 1
     fi
     if ! jq -e --slurpfile next "$metadata" '
-        .versionCode <= $next[0].versionCode
+        .versionCode < $next[0].versionCode
     ' <<< "$previous_metadata" >/dev/null; then
-        echo "::error::Candidate versionCode is below the current $variant channel"
+        echo "::error::Candidate versionCode must be greater than the current $variant channel"
         exit 1
     fi
     if ! jq -e --slurpfile next "$metadata" '

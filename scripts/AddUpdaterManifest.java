@@ -13,8 +13,8 @@ class AddUpdaterManifest {
     private static final int ANDROID_EXPORTED = 0x01010010;
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("Usage: AddUpdaterManifest.java <input.apk> <output.apk>");
+        if (args.length < 2 || args.length > 3) {
+            throw new IllegalArgumentException("Usage: AddUpdaterManifest.java <input.apk> <output.apk> [versionCode]");
         }
         Path input = Path.of(args[0]).toRealPath();
         Path output = Path.of(args[1]).toAbsolutePath().normalize();
@@ -24,6 +24,11 @@ class AddUpdaterManifest {
 
         try (ApkModule apk = ApkModule.loadApkFile(input.toFile())) {
             var manifest = apk.getAndroidManifestBlock();
+            if (args.length == 3) {
+                int versionCode = Integer.parseInt(args[2]);
+                if (versionCode <= 0) throw new IllegalArgumentException("versionCode must be positive");
+                manifest.setVersionCode(versionCode);
+            }
             if (manifest.getUsesPermission(INSTALL_PERMISSION) == null) {
                 manifest.addUsesPermission(INSTALL_PERMISSION);
             }

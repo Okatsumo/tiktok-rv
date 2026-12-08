@@ -34,11 +34,14 @@ def verify(args):
     for fields in (stock, apk):
         if fields["name"] != PACKAGES[args.variant]:
             raise ValueError(f"Unexpected package for {args.variant}: {fields['name']}")
-    for field in ("versionCode", "versionName"):
-        if apk[field] != stock[field]:
-            raise ValueError(f"Patched APK changed {field}: {stock[field]} -> {apk[field]}")
+    if apk["versionName"] != stock["versionName"]:
+        raise ValueError(f"Patched APK changed versionName: {stock['versionName']} -> {apk['versionName']}")
 
+    upstream_version_code = int(stock["versionCode"])
     version_code = int(apk["versionCode"])
+    expected_version_code = upstream_version_code if args.version_code is None else args.version_code
+    if version_code != expected_version_code or version_code < upstream_version_code:
+        raise ValueError(f"Unexpected APK versionCode {version_code}; expected {expected_version_code}")
     min_sdk = re.search(r"(?m)^sdkVersion:'(\d+)'$", output)
     native_code = re.search(r"(?m)^native-code:(.*)$", output)
     abis = re.findall(r"'([^']+)'", native_code[1]) if native_code else []
@@ -74,6 +77,7 @@ def verify(args):
         "variant": args.variant,
         "packageName": apk["name"],
         "versionCode": version_code,
+        "upstreamVersionCode": upstream_version_code,
         "upstreamVersionName": stock["versionName"],
         "buildId": args.tag,
         "buildSequence": args.run_number,
@@ -95,6 +99,7 @@ def main():
     for name in ("aapt", "apksigner", "repository-url", "tag"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--run-number", type=int, required=True)
+    parser.add_argument("--version-code", type=int)
     args = parser.parse_args()
 
     try:

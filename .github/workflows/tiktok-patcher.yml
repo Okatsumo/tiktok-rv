@@ -55,6 +55,17 @@ jobs:
           java-version: "17"
           distribution: "temurin"
 
+      - name: Validate release keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          bash scripts/load-release-keystore.sh "$keystore" >/dev/null
+
       - name: Download TikTok APKs
         env:
           GPLAYDL_AUTH_JSON_B64: ${{ secrets.GPLAYDL_AUTH_JSON_B64 }}
@@ -461,8 +472,8 @@ jobs:
         run: |
           keystore=$(mktemp)
           trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
-          "$BUILD_TOOLS/apksigner" sign --ks "$keystore" \
+          keystore_type=$(bash scripts/load-release-keystore.sh "$keystore")
+          "$BUILD_TOOLS/apksigner" sign --ks "$keystore" --ks-type "$keystore_type" \
             --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
             --out "tiktok-rv-$BUILD_VARIANT.apk" "manifest-patched-$BUILD_VARIANT.apk"
 

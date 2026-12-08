@@ -47,6 +47,20 @@
 4. Использует [revanced-cli](https://github.com/revanced/revanced-cli) для внедрения патчей в байткод объединённого APK. Если не применился патч меню настроек, сборка останавливается; остальные непримененные патчи перечисляются в описании релиза.
 5. Подписывает итоговые Universal APK с помощью PKCS12 keystore и загружает их в GitHub Releases. При ручном запуске Actions доступен выбор `both`, `original` или `asia`.
 
+### Ключ подписи для сборки в форке
+
+В **Settings → Secrets and variables → Actions → Secrets** задайте
+`KEYSTORE_B64` (Base64 исходного файла JKS или PKCS#12),
+`KEYSTORE_PASSWORD` (пароль хранилища) и `KEY_ALIAS` (alias приватного ключа).
+Чтобы скопировать Base64 файла в буфер обмена в PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\release.p12).Path)) | Set-Clipboard
+```
+
+Вставьте содержимое буфера в `KEYSTORE_B64`. Для обновления поверх уже
+установленного мода используйте тот же ключ, которым он подписан.
+
 ### Каналы обновлений
 
 Сборки `original` и `asia` запускаются независимо. Перед публикацией CI проверяет

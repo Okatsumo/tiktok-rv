@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "variant": "original",
   "packageName": "com.zhiliaoapp.musically",
-  "versionCode": 2024801043,
-  "upstreamVersionCode": 2024801040,
-  "upstreamVersionName": "48.1.4",
-  "buildId": "original-12-1",
-  "buildSequence": 12,
+  "versionCode": 2024802040,
+  "upstreamVersionCode": 2024802040,
+  "upstreamVersionName": "48.2.4",
+  "buildId": "original-13-1",
+  "buildSequence": 13,
   "minSdk": 23,
   "abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
-  "size": 542032738,
-  "sha256": "efe42ac4fda78b38b097b8868dc3f016f51e0e1e07237ef9ed2438704aae1907",
+  "size": 541277629,
+  "sha256": "7d9639ff1cf925734747c9fa8c790448d8ae0cd274ee0a2460205a1842c29364",
   "signerSha256": "d0c277e30ad7458ded043b606f3c53160cebd76b19a7eeb8d7c092f49489fed9",
-  "apkUrl": "https://github.com/Okatsumo/tiktok-rv/releases/download/original-12-1/tiktok-rv-original.apk",
-  "releaseUrl": "https://github.com/Okatsumo/tiktok-rv/releases/tag/original-12-1"
+  "apkUrl": "https://github.com/Okatsumo/tiktok-rv/releases/download/original-13-1/tiktok-rv-original.apk",
+  "releaseUrl": "https://github.com/Okatsumo/tiktok-rv/releases/tag/original-13-1"
 }

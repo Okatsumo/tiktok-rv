@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "variant": "asia",
   "packageName": "com.ss.android.ugc.trill",
-  "versionCode": 430504,
+  "versionCode": 430505,
   "upstreamVersionCode": 430504,
   "upstreamVersionName": "43.5.4",
-  "buildId": "asia-13-1",
-  "buildSequence": 13,
+  "buildId": "asia-14-1",
+  "buildSequence": 14,
   "minSdk": 23,
   "abis": [
     "arm64-v8a"
   ],
-  "size": 227243517,
-  "sha256": "56322cb0b7ff1334651813b9bb2b9aa890e94e68d3aeaa47c33a2167c2aeebb9",
+  "size": 226461240,
+  "sha256": "f2f1338ed773c3390b529784aa2240437685f2840359963cf3c6ef66250bf33b",
   "signerSha256": "d0c277e30ad7458ded043b606f3c53160cebd76b19a7eeb8d7c092f49489fed9",
-  "apkUrl": "https://github.com/Okatsumo/tiktok-rv/releases/download/asia-13-1/tiktok-rv-asia.apk",
-  "releaseUrl": "https://github.com/Okatsumo/tiktok-rv/releases/tag/asia-13-1"
+  "apkUrl": "https://github.com/Okatsumo/tiktok-rv/releases/download/asia-14-1/tiktok-rv-asia.apk",
+  "releaseUrl": "https://github.com/Okatsumo/tiktok-rv/releases/tag/asia-14-1"
 }
